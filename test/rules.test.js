@@ -19,7 +19,8 @@ const CASES = {
       'The law starts on October 1', 'It opened in 2019', 'COVID-19 is a disease', 'Vitamin B12 is a vitamin',
       'One of the players scored', 'It was the second time', 'A third party joined the discussion',
       'She worked on the fifth floor', 'The committee appointed a third member',
-      'It was the twenty-first time', 'She lives on the twenty-fourth floor', 'Someone walked alone'
+      'It was the twenty-first time', 'She lives on the twenty-fourth floor', 'Someone walked alone',
+      'It passed in September 2024', 'It passed in Sept. 2024', 'The shop opened in the 1990s'
     ]
   },
   'vague-source': {
@@ -31,7 +32,12 @@ const CASES = {
     no: ['The shop is in Paris', 'She works at the clinic']
   },
   date: {
-    yes: ['The law starts on October 1', 'It opened in 2019', 'Published 2026-05-01', 'It ends 3 March 2027', 'It starts on March 20', 'It starts on march 20', 'It ended on March 20,2026', 'It ends 20 March 2026', 'The shop opened in March'],
+    yes: [
+      'The law starts on October 1', 'It opened in 2019', 'Published 2026-05-01', 'It ends 3 March 2027',
+      'It starts on March 20', 'It starts on march 20', 'It ended on March 20,2026', 'It ends 20 March 2026',
+      'The shop opened in March', 'It passed in September 2024', 'It passed in Sept. 2024',
+      'The shop opened in the 1990s'
+    ],
     no: ['It affects 2 million people', 'You may win a prize', 'The soldiers march 20 miles', 'They march 10,000 steps']
   },
   absolute: {
