@@ -292,14 +292,29 @@ $$('.topbar nav a, .topbar .brand').forEach(link => link.addEventListener('click
   route(link.hash.slice(1));
 }));
 
+let hasThemeChoice = false;
 $('#themeBtn').addEventListener('click', () => {
+  hasThemeChoice = true;
   const dark = document.body.classList.toggle('dark');
   try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); }
   catch { showToast('Theme changed, but the preference was not saved.'); }
 });
+let savedTheme = null;
 try {
-  if (localStorage.getItem(THEME_KEY) === 'dark') document.body.classList.add('dark');
-} catch { /* Storage is unavailable; use the default theme. */ }
+  savedTheme = localStorage.getItem(THEME_KEY);
+} catch { /* Storage is unavailable; fall back to the system theme. */ }
+if (savedTheme === 'dark' || savedTheme === 'light') {
+  hasThemeChoice = true;
+  document.body.classList.toggle('dark', savedTheme === 'dark');
+} else if (typeof window.matchMedia === 'function') {
+  const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+  if (colorScheme.matches) document.body.classList.add('dark');
+  if (typeof colorScheme.addEventListener === 'function') {
+    colorScheme.addEventListener('change', event => {
+      if (!hasThemeChoice) document.body.classList.toggle('dark', event.matches);
+    });
+  }
+}
 
 const savedId = location.hash.match(/^#report=(.+)$/)?.[1];
 const savedReport = savedId && loadHistory().find(item => item.id === savedId);

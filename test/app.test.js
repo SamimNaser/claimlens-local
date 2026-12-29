@@ -7,10 +7,12 @@ const ClaimLensEngine = require('../engine.js');
 
 // Run the actual page script with minimal DOM and storage stand-ins. The engine
 // is real; no browser dependency or external network is required by npm test.
-function loadApp({ writeFails = false, readFails = false } = {}) {
+function loadApp({ writeFails = false, readFails = false, initialTheme = null, prefersDark = false } = {}) {
   const elements = new Map();
   const storage = new Map();
+  if (initialTheme !== null) storage.set('claimlens-local-theme', initialTheme);
   const copied = [];
+  let mediaListener = null;
   function element(selector) {
     if (!elements.has(selector)) {
       const classes = new Set();
@@ -43,13 +45,20 @@ function loadApp({ writeFails = false, readFails = false } = {}) {
   };
   const context = vm.createContext({
     ClaimLensEngine, document, localStorage, location: { hash: '' },
-    history: { replaceState() {} }, window: { scrollTo() {} },
+    history: { replaceState() {} },
+    window: {
+      scrollTo() {},
+      matchMedia: () => ({
+        matches: prefersDark,
+        addEventListener(name, handler) { if (name === 'change') mediaListener = handler; }
+      })
+    },
     navigator: { clipboard: { async writeText(value) { copied.push(value); } } },
     FormData: class { constructor(form) { return form.fields; } },
     clearTimeout() {}, setTimeout() {}, structuredClone, URL
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8'), context);
-  return { element, document, storage, copied };
+  return { element, document, storage, copied, triggerColorSchemeChange: matches => mediaListener?.({ matches }) };
 }
 
 const example = 'The imaginary library opened a new reading room.';
@@ -125,3 +134,29 @@ for (const writeFails of [false, true]) {
     assert.equal(app.document.activeElement.tabIndex, -1);
   });
 }
+
+test('follows prefers-color-scheme when no theme is saved, including when storage fails', () => {
+  for (const readFails of [false, true]) {
+    const darkApp = loadApp({ readFails, prefersDark: true });
+    assert.equal(darkApp.document.body.classList.contains('dark'), true);
+
+    const lightApp = loadApp({ readFails, prefersDark: false });
+    assert.equal(lightApp.document.body.classList.contains('dark'), false);
+
+    lightApp.triggerColorSchemeChange(true);
+    assert.equal(lightApp.document.body.classList.contains('dark'), true);
+
+    lightApp.element('#themeBtn').listeners.click();
+    assert.equal(lightApp.document.body.classList.contains('dark'), false);
+    lightApp.triggerColorSchemeChange(true);
+    assert.equal(lightApp.document.body.classList.contains('dark'), false);
+  }
+});
+
+test('saved theme choice always overrides prefers-color-scheme', () => {
+  const lightSaved = loadApp({ initialTheme: 'light', prefersDark: true });
+  assert.equal(lightSaved.document.body.classList.contains('dark'), false);
+
+  const darkSaved = loadApp({ initialTheme: 'dark', prefersDark: false });
+  assert.equal(darkSaved.document.body.classList.contains('dark'), true);
+});
