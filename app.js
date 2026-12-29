@@ -167,10 +167,10 @@ function renderReport() {
   $('#mutationSection').style.display = current.isDemo ? 'block' : 'none';
 }
 
-function openReport(report) {
+function openReport(report, { push = true } = {}) {
   current = report;
   renderReport();
-  history.replaceState(null, '', '#report=' + report.id);
+  if (push) pushHash('#report=' + report.id);
   route('report');
 }
 
@@ -332,10 +332,22 @@ $('#copyBtn').addEventListener('click', async () => {
   catch { showToast('Your browser blocked copying. Select the text instead.'); }
 });
 
-$$('.back-btn').forEach(button => button.addEventListener('click', () => route('home')));
+function sameHash(a, b) {
+  const norm = value => (!value || value === '#home') ? '#home' : value;
+  return norm(a) === norm(b);
+}
+
+function pushHash(hash) {
+  if (!sameHash(location.hash, hash)) history.pushState(null, '', hash);
+}
+
+$$('.back-btn').forEach(button => button.addEventListener('click', () => {
+  pushHash('#home');
+  route('home');
+}));
 $$('.topbar nav a, .topbar .brand').forEach(link => link.addEventListener('click', event => {
   event.preventDefault();
-  history.replaceState(null, '', link.hash);
+  pushHash(link.hash);
   route(link.hash.slice(1));
 }));
 
@@ -363,9 +375,28 @@ if (savedTheme === 'dark' || savedTheme === 'light') {
   }
 }
 
-const savedId = location.hash.match(/^#report=(.+)$/)?.[1];
-const savedReport = savedId && loadHistory().find(item => item.id === savedId);
-if (savedReport) openReport(savedReport);
-else if (['#history', '#about'].includes(location.hash)) route(location.hash.slice(1));
+function syncFromHash() {
+  const hash = location.hash;
+  const savedId = hash.match(/^#report=(.+)$/)?.[1];
+  if (savedId) {
+    const report = (current?.id === savedId && current) || loadHistory().find(item => item.id === savedId);
+    if (report) {
+      openReport(report, { push: false });
+    } else {
+      history.replaceState(null, '', '#home');
+      route('home');
+      showToast('That saved report is no longer available.');
+    }
+    return;
+  }
+  if (['#history', '#about'].includes(hash)) {
+    route(hash.slice(1));
+    return;
+  }
+  route('home');
+}
+
+window.addEventListener?.('hashchange', syncFromHash);
+syncFromHash();
 
 pageLoaded = true;

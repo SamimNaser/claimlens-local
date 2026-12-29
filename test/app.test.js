@@ -7,12 +7,25 @@ const ClaimLensEngine = require('../engine.js');
 
 // Run the actual page script with minimal DOM and storage stand-ins. The engine
 // is real; no browser dependency or external network is required by npm test.
-function loadApp({ writeFails = false, readFails = false, initialTheme = null, prefersDark = false } = {}) {
+function loadApp({ writeFails = false, readFails = false, initialTheme = null, prefersDark = false, initialHash = '' } = {}) {
   const elements = new Map();
   const storage = new Map();
   if (initialTheme !== null) storage.set('claimlens-local-theme', initialTheme);
   const copied = [];
   let mediaListener = null;
+  let hashListener = null;
+  const location = { hash: initialHash };
+  const historyEntries = [initialHash];
+  const history = {
+    pushState(_state, _title, url) {
+      location.hash = url;
+      historyEntries.push(url);
+    },
+    replaceState(_state, _title, url) {
+      location.hash = url;
+      historyEntries[historyEntries.length - 1] = url;
+    }
+  };
   function element(selector) {
     if (!elements.has(selector)) {
       const classes = new Set();
@@ -39,15 +52,17 @@ function loadApp({ writeFails = false, readFails = false, initialTheme = null, p
     querySelectorAll: selector => selector === '.view' ? ['#home', '#report', '#history', '#about'].map(element) : [],
     body: element('body')
   };
+  element('#home').classList.add('active-view');
   const localStorage = {
     getItem(key) { if (readFails) throw new Error('Storage disabled'); return storage.get(key) ?? null; },
     setItem(key, value) { if (writeFails) throw new Error('QuotaExceededError'); storage.set(key, value); }
   };
   const context = vm.createContext({
-    ClaimLensEngine, document, localStorage, location: { hash: '' },
-    history: { replaceState() {} },
+    ClaimLensEngine, document, localStorage, location,
+    history,
     window: {
       scrollTo() {},
+      addEventListener(name, handler) { if (name === 'hashchange') hashListener = handler; },
       matchMedia: () => ({
         matches: prefersDark,
         addEventListener(name, handler) { if (name === 'change') mediaListener = handler; }
@@ -58,7 +73,14 @@ function loadApp({ writeFails = false, readFails = false, initialTheme = null, p
     clearTimeout() {}, setTimeout() {}, structuredClone, URL
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8'), context);
-  return { element, document, storage, copied, triggerColorSchemeChange: matches => mediaListener?.({ matches }) };
+  return {
+    element, document, storage, copied, location, historyEntries,
+    triggerColorSchemeChange: matches => mediaListener?.({ matches }),
+    navigateToHash(hash) {
+      location.hash = hash;
+      hashListener?.();
+    }
+  };
 }
 
 const example = 'The imaginary library opened a new reading room.';
@@ -159,4 +181,33 @@ test('saved theme choice always overrides prefers-color-scheme', () => {
 
   const darkSaved = loadApp({ initialTheme: 'dark', prefersDark: false });
   assert.equal(darkSaved.document.body.classList.contains('dark'), true);
+});
+
+test('opening a report adds one history entry and hashchange opens the right page', () => {
+  const app = loadApp();
+  app.element('#claimInput').value = example;
+  app.element('#analyzeBtn').listeners.click();
+  assert.equal(app.historyEntries.length, 2);
+  assert.match(app.historyEntries[1], /^#report=/);
+  const reportHash = app.location.hash;
+
+  app.navigateToHash('#about');
+  assert.equal(app.element('#about').classList.contains('active-view'), true);
+  assert.equal(app.historyEntries.length, 2);
+
+  app.navigateToHash('#history');
+  assert.equal(app.element('#history').classList.contains('active-view'), true);
+
+  app.navigateToHash(reportHash);
+  assert.equal(app.element('#report').classList.contains('active-view'), true);
+
+  app.navigateToHash('');
+  assert.equal(app.element('#home').classList.contains('active-view'), true);
+});
+
+test('missing report hash falls back to home and shows a clear message', () => {
+  const app = loadApp({ initialHash: '#report=does-not-exist' });
+  assert.equal(app.element('#home').classList.contains('active-view'), true);
+  assert.equal(app.location.hash, '#home');
+  assert.match(app.element('#toast').textContent, /no longer available/i);
 });
